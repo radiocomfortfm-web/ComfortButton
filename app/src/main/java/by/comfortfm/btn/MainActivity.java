@@ -30,8 +30,6 @@ public class MainActivity extends Activity {
             Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName()));
             startActivityForResult(intent, 123);
-        } else {
-            startService(new Intent(this, FloatService.class));
         }
 
         webView = new WebView(this);
@@ -44,13 +42,22 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient());
         setContentView(webView);
-        webView.loadUrl("https://comfortfm.by/marshrut6/index.php");
+        webView.loadUrl("https://comfortfm.by");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         hideSystemUI();
+        stopService(new Intent(this, FloatService.class));
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
+            startService(new Intent(this, FloatService.class));
+        }
     }
 
     private void hideSystemUI() {
@@ -68,7 +75,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == 123) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
-                startService(new Intent(this, FloatService.class));
+                hideSystemUI();
             }
         }
     }
