@@ -5,9 +5,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.IBinder;
 import android.view.Gravity;
 import android.view.View;
@@ -54,32 +52,13 @@ public class FloatService extends Service {
         btn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openCustomTab();
+                Intent intent = new Intent(FloatService.this, MainActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                startActivity(intent);
             }
         });
 
         wm.addView(btn, params);
-    }
-
-    private void openCustomTab() {
-        Uri uri = Uri.parse("https://comfortfm.by");
-        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-        intent.setPackage("com.android.chrome");
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-
-        Bundle extras = new Bundle();
-        extras.putBinder("android.support.customtabs.extra.SESSION", null);
-        intent.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.BLACK);
-        intent.putExtra("android.support.customtabs.extra.ENABLE_URLBAR_HIDING", true);
-        intent.putExtras(extras);
-
-        try {
-            startActivity(intent);
-        } catch (Exception e) {
-            Intent fallback = new Intent(Intent.ACTION_VIEW, uri);
-            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(fallback);
-        }
     }
 
     @Override
