@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient());
         setContentView(webView);
-        webView.loadUrl("https://comfortfm.by");
+        webView.loadUrl("https://comfortfm.by/marshrut6/index.php");
     }
 
     @Override
