@@ -1,5 +1,8 @@
 package by.comfortfm.btn;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
 import android.graphics.Color;
@@ -12,6 +15,7 @@ import android.view.View;
 import android.view.WindowManager;
 
 public class FloatService extends Service {
+    private static final String CHANNEL_ID = "comfort_btn_ch";
     private WindowManager wm;
     private View btn;
 
@@ -23,6 +27,8 @@ public class FloatService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        startInForegroundCompat();
+
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
 
         btn = new View(this);
@@ -61,11 +67,32 @@ public class FloatService extends Service {
         wm.addView(btn, params);
     }
 
+    private void startInForegroundCompat() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel(
+                    CHANNEL_ID,
+                    "ComfortBtn",
+                    NotificationManager.IMPORTANCE_MIN
+            );
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.createNotificationChannel(ch);
+
+            Notification n = new Notification.Builder(this, CHANNEL_ID)
+                    .setContentTitle("ComfortBtn")
+                    .setSmallIcon(android.R.drawable.ic_menu_compass)
+                    .build();
+            startForeground(1, n);
+        }
+    }
+
     @Override
     public void onDestroy() {
         super.onDestroy();
         if (btn != null && wm != null) {
-            wm.removeView(btn);
+            try {
+                wm.removeView(btn);
+            } catch (Exception ignored) {}
+            btn = null;
         }
     }
 }
