@@ -25,7 +25,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
-    private static final String TARGET_URL = "https://comfortfm.by";
+    private static final String TARGET_URL = "https://comfortfm.by/marshrut6/";
     private WebView webView;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean waitingOverlayPerm = false;
