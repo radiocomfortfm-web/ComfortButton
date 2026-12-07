@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
 import android.view.Gravity;
@@ -16,7 +15,7 @@ import android.view.View;
 import android.view.WindowManager;
 
 public class FloatService extends Service {
-    private static final String TARGET_URL = "https://comfortfm.by/marshrut6";
+    private static final String CHANNEL_ID = "comfort_btn_ch";
     private WindowManager wm;
     private View btn;
 
@@ -59,27 +58,13 @@ public class FloatService extends Service {
         btn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openInChrome();
+                Intent intent = new Intent(FloatService.this, MainActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                startActivity(intent);
             }
         });
 
         wm.addView(btn, params);
-    }
-
-    private void openInChrome() {
-        String cleanUrl = TARGET_URL.replace(" ", "");
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(cleanUrl));
-            intent.setPackage("com.android.chrome");
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            startActivity(intent);
-        } catch (Exception e) {
-            try {
-                Intent fallback = new Intent(Intent.ACTION_VIEW, Uri.parse(cleanUrl));
-                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(fallback);
-            } catch (Exception ignored) {}
-        }
     }
 
     private void startInForegroundCompat() {
@@ -99,8 +84,6 @@ public class FloatService extends Service {
             startForeground(1, n);
         }
     }
-
-    private static final String CHANNEL_ID = "comfort_btn_ch";
 
     @Override
     public void onDestroy() {
