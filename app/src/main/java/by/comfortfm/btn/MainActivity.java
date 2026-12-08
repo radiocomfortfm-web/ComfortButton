@@ -3,6 +3,7 @@ package by.comfortfm.btn;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
@@ -18,8 +19,10 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -29,9 +32,15 @@ import android.widget.TextView;
 
 public class MainActivity extends Activity {
     private static final String TARGET_URL = "https://comfortfm.by/marshrut6/index.php";
+    private static final String BASE_URL = "https://comfortfm.by/marshrut6/";
+    private static final String PREFS_NAME = "btn_offline_cache";
+    private static final String KEY_HTML = "cached_index_html";
+
     private WebView webView;
+    private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean waitingOverlayPerm = false;
+    private boolean fallbackLoaded = false;
 
     private final Runnable overlayPermWatcher = new Runnable() {
         @Override
@@ -48,6 +57,15 @@ public class MainActivity extends Activity {
         }
     };
 
+    private class OfflineBridge {
+        @JavascriptInterface
+        public void saveHtml(String html) {
+            if (html != null && html.indexOf("menu-screen") != -1 && html.length() > 500) {
+                prefs.edit().putString(KEY_HTML, html).apply();
+            }
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -61,6 +79,8 @@ public class MainActivity extends Activity {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+
+        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
@@ -90,6 +110,7 @@ public class MainActivity extends Activity {
             ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         }
 
+        webView.addJavascriptInterface(new OfflineBridge(), "BtnOffline");
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -105,6 +126,36 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url != null && url.indexOf("marshrut6") != -1) {
+                    view.loadUrl(
+                            "javascript:(function(){"
+                                    + "try{"
+                                    + "if(window.BtnOffline&&document.documentElement){"
+                                    + "window.BtnOffline.saveHtml('<!DOCTYPE html>'+document.documentElement.outerHTML);"
+                                    + "}"
+                                    + "}catch(e){}"
+                                    + "})()"
+                    );
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                super.onReceivedError(view, errorCode, description, failingUrl);
+                loadSavedHtmlFallback();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && request != null && request.isForMainFrame()) {
+                    loadSavedHtmlFallback();
+                }
             }
 
             @Override
@@ -154,9 +205,29 @@ public class MainActivity extends Activity {
         root.addView(chromeFallbackBtn, fbParams);
 
         setContentView(root);
-        webView.loadUrl(cleanUrl);
+
+        if (isNetworkAvailable()) {
+            webView.loadUrl(cleanUrl);
+        } else {
+            String saved = prefs.getString(KEY_HTML, null);
+            if (saved != null && saved.length() > 500) {
+                fallbackLoaded = true;
+                webView.loadDataWithBaseURL(BASE_URL, saved, "text/html", "UTF-8", cleanUrl);
+            } else {
+                webView.loadUrl(cleanUrl);
+            }
+        }
 
         checkOverlayPermission();
+    }
+
+    private void loadSavedHtmlFallback() {
+        if (fallbackLoaded) return;
+        String saved = prefs.getString(KEY_HTML, null);
+        if (saved != null && saved.length() > 500) {
+            fallbackLoaded = true;
+            webView.loadDataWithBaseURL(BASE_URL, saved, "text/html", "UTF-8", TARGET_URL);
+        }
     }
 
     private boolean isNetworkAvailable() {
