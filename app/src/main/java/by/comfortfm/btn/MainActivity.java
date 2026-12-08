@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
@@ -39,7 +41,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean waitingOverlayPerm = false;
-    private boolean fallbackShown = false;
+    private boolean fallbackLoaded = false;
 
     private final Runnable overlayPermWatcher = new Runnable() {
         @Override
@@ -60,14 +62,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void saveHtml(String html) {
             if (html == null || html.length() < 200) return;
-            SharedPreferences sp = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            sp.edit().putString(KEY_HTML, html).apply();
+            try {
+                SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                sp.edit().putString(KEY_HTML, html).apply();
+            } catch (Exception ignored) {
+            }
         }
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(
                 WindowManager.LayoutParams.FLAG_FULLSCREEN,
@@ -116,7 +122,8 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url == null || url.startsWith("#") || url.indexOf("#") != -1 && url.startsWith(BASE_URL)) {
+                if (url == null) return true;
+                if (url.indexOf('#') != -1 && url.startsWith(BASE_URL)) {
                     return true;
                 }
                 view.loadUrl(url);
@@ -127,7 +134,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     String url = request.getUrl().toString();
-                    if (url.startsWith("#") || (url.indexOf("#") != -1 && url.startsWith(BASE_URL))) {
+                    if (url.indexOf('#') != -1 && url.startsWith(BASE_URL)) {
                         return true;
                     }
                     view.loadUrl(url);
@@ -139,29 +146,28 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                if (url != null && url.startsWith("http") && isNetworkAvailable()) {
-                    view.evaluateJavascript(
-                            "(function(){try{if(window.BtnOffline&&document.getElementById('stage')){" +
-                            "window.BtnOffline.saveHtml('<!DOCTYPE html>'+document.documentElement.outerHTML);" +
-                            "}}catch(e){}})();",
-                            null
-                    );
+                try {
+                    String js = "(function(){try{if(window.BtnOffline&&document.documentElement){window.BtnOffline.saveHtml('<!DOCTYPE html>'+document.documentElement.outerHTML);}}catch(e){}})();";
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                        view.evaluateJavascript(js, null);
+                    } else {
+                        view.loadUrl("javascript:" + js);
+                    }
+                } catch (Exception ignored) {
                 }
             }
 
             @Override
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                super.onReceivedError(view, errorCode, description, failingUrl);
-                if (failingUrl != null && failingUrl.indexOf("index.php") != -1) {
-                    loadSavedHtml();
-                }
+                loadOfflineSnapshot();
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                super.onReceivedError(view, request, error);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && request.isForMainFrame()) {
-                    loadSavedHtml();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    if (request != null && request.isForMainFrame()) {
+                        loadOfflineSnapshot();
+                    }
                 }
             }
 
@@ -216,21 +222,32 @@ public class MainActivity extends Activity {
 
         if (isNetworkAvailable()) {
             webView.loadUrl(cleanUrl);
-        } else if (!loadSavedHtml()) {
+        } else if (!loadOfflineSnapshot()) {
             webView.loadUrl(cleanUrl);
         }
 
         checkOverlayPermission();
     }
 
-    private boolean loadSavedHtml() {
-        if (fallbackShown) return true;
-        SharedPreferences sp = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String saved = sp.getString(KEY_HTML, null);
-        if (saved == null || saved.length() < 200) return false;
-        fallbackShown = true;
-        webView.loadDataWithBaseURL(BASE_URL, saved, "text/html", "UTF-8", null);
-        return true;
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        hideSystemUI();
+    }
+
+    private boolean loadOfflineSnapshot() {
+        if (fallbackLoaded) return true;
+        try {
+            SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String html = sp.getString(KEY_HTML, null);
+            if (html != null && html.length() >= 200) {
+                fallbackLoaded = true;
+                webView.loadDataWithBaseURL(BASE_URL, html, "text/html", "UTF-8", null);
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     private boolean isNetworkAvailable() {
@@ -265,10 +282,10 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         hideSystemUI();
-        if (webView != null) {
-            webView.requestFocus();
+        try {
+            stopService(new Intent(this, FloatService.class));
+        } catch (Exception ignored) {
         }
-        stopService(new Intent(this, FloatService.class));
     }
 
     @Override
@@ -280,11 +297,14 @@ public class MainActivity extends Activity {
     }
 
     private void startFloatServiceCompat() {
-        Intent svc = new Intent(this, FloatService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(svc);
-        } else {
-            startService(svc);
+        try {
+            Intent svc = new Intent(this, FloatService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svc);
+            } else {
+                startService(svc);
+            }
+        } catch (Exception ignored) {
         }
     }
 
